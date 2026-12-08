@@ -5,14 +5,38 @@ import { usePathname } from 'next/navigation';
 import { useState} from 'react';
 import { UserButton } from '@clerk/nextjs';
 
-const NAV = [
+const MANAGER_NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: 'grid' },
   { href: '/projects', label: 'Projects', icon: 'folder' },
   { href: '/schedule', label: 'Schedule', icon: 'calendar' },
   { href: '/team', label: 'Team', icon: 'users' },
 ];
 
+const EMPLOYEE_NAV = [
+  { href: '/my-week', label: 'My week', icon: 'home' },
+  { href: '/my-tasks', label: 'My tasks', icon: 'check' },
+  { href: '/availability', label: 'Availability', icon: 'calendar' },
+  { href: '/my-profile', label: 'My profile', icon: 'user' },
+];
+
 const ICONS: Record<string, React.ReactNode> = {
+  home: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19v-8.5z" />
+    </svg>
+  ),
+  check: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <path d="M8 12.5l2.7 2.7L16.5 9" />
+    </svg>
+  ),
+  user: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <circle cx="12" cy="8.5" r="3.6" />
+      <path d="M4.5 20c0-4 3.4-6.6 7.5-6.6s7.5 2.6 7.5 6.6" />
+    </svg>
+  ),
   grid: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -55,17 +79,27 @@ const ICONS: Record<string, React.ReactNode> = {
   ),
 };
 
-export default function Sidebar({ name }: { name: string }) {
+export default function Sidebar({
+  name,
+  variant = 'manager',
+  subtitle,
+}: {
+  name: string;
+  variant?: 'manager' | 'employee';
+  subtitle?: string;
+}) {
   const pathname = usePathname();
   const [brandMenuOpen, setBrandMenuOpen] = useState(false);
+  const isManager = variant === 'manager';
+  const nav = isManager ? MANAGER_NAV : EMPLOYEE_NAV;
 
   return (
     <aside className="sidebar">
       <div style={{ position: 'relative' }}>
         <button
           className="brand"
-          style={{ width: '100%', border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left' }}
-          onClick={() => setBrandMenuOpen((v) => !v)}
+          style={{ width: '100%', border: 'none', background: 'none', cursor: isManager ? 'pointer' : 'default', textAlign: 'left' }}
+          onClick={() => isManager && setBrandMenuOpen((v) => !v)}
         >
           <div
             className="brand-mark"
@@ -80,18 +114,18 @@ export default function Sidebar({ name }: { name: string }) {
           <div style={{ flex: 1 }}>
   <div className="brand-name" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
     Aptus
-    <svg
+    {isManager && <svg
       width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
       style={{ transform: brandMenuOpen ? 'rotate(180deg)' : 'none', transition: 'transform .15s ease', opacity: 0.6 }}
     >
       <path d="M6 9l6 6 6-6" />
-    </svg>
+    </svg>}
   </div>
   <div className="brand-sub">Your workspace</div>
 </div>
         </button>
 
-        {brandMenuOpen && (
+        {isManager && brandMenuOpen && (
           <>
             <div
               style={{ position: 'fixed', inset: 0, zIndex: 40 }}
@@ -117,9 +151,9 @@ export default function Sidebar({ name }: { name: string }) {
         )}
       </div>
 
-      <div className="nav-label">Workspace</div>
+      <div className="nav-label">{isManager ? 'Workspace' : 'Your space'}</div>
       <div className="nav">
-        {NAV.map((item) => (
+        {nav.map((item) => (
           <Link
             key={item.href}
             href={item.href}
@@ -135,7 +169,7 @@ export default function Sidebar({ name }: { name: string }) {
         <UserButton />
         <div>
           <div className="foot-name">{name}</div>
-          <div className="foot-role">Manager</div>
+          <div className="foot-role">{subtitle ?? (isManager ? 'Manager' : 'Team member')}</div>
         </div>
       </div>
     </aside>

@@ -76,7 +76,7 @@ export async function requireManager() {
   const auth = await getAuthState();
   if (auth.status === 'signed-out') redirect('/sign-in');
   if (auth.status === 'no-access') redirect('/no-access');
-  if (auth.employee.role !== 'MANAGER') redirect('/my-tasks');
+  if (auth.employee.role !== 'MANAGER') redirect('/my-week');
   return auth.employee;
 }
 

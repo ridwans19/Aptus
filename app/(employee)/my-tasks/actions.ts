@@ -22,6 +22,7 @@ export async function updateMyTaskProgress(taskId: string, progress: ProgressInp
   await prisma.task.update({ where: { id: taskId }, data: { progress, progressPercent } });
 
   revalidatePath('/my-tasks');
+  revalidatePath('/my-week');
   revalidatePath('/projects');
   revalidatePath('/dashboard');
   revalidatePath('/schedule');

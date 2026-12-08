@@ -2,7 +2,7 @@ import Sidebar from '../../components/Sidebar';
 import { requireManager } from '@/lib/auth';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  // Everything under (app) is the manager side. Employees are sent to /my-tasks.
+  // Everything under (app) is the manager side. Employees are sent to /my-week.
   const manager = await requireManager();
 
   return (

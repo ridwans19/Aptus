@@ -6,5 +6,5 @@ export default async function Home() {
   const auth = await getAuthState();
   if (auth.status === 'signed-out') redirect('/sign-in');
   if (auth.status === 'no-access') redirect('/no-access');
-  redirect(auth.employee.role === 'MANAGER' ? '/dashboard' : '/my-tasks');
+  redirect(auth.employee.role === 'MANAGER' ? '/dashboard' : '/my-week');
 }
