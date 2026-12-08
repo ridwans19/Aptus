@@ -21,6 +21,7 @@ export default async function MyProfilePage() {
         color: me.color,
         capacity: me.capacityHours,
         since: me.createdAt.toISOString().slice(0, 10),
+        avatarUrl: me.avatarUrl,
       }}
       skills={skills}
       catalog={catalog.map((c) => c.name)}

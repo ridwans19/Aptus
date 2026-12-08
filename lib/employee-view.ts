@@ -169,3 +169,59 @@ export function initials(name: string) {
     .join('')
     .toUpperCase();
 }
+
+// A stable colour per project, so the same project always looks the same.
+const PROJECT_COLORS = ['#2F6F63', '#C98A3E', '#3E7C9B', '#8C6FB5', '#C1554B', '#4C8B4C', '#B5677D', '#5B6B8C'];
+export function projectColor(name: string | null) {
+  if (!name) return '#8A9199';
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return PROJECT_COLORS[h % PROJECT_COLORS.length];
+}
+
+export type TaskGroup = 'overdue' | 'week' | 'later' | 'nodate' | 'done';
+export const GROUP_TITLES: Record<TaskGroup, string> = {
+  overdue: 'Running late',
+  week: 'This week',
+  later: 'Coming up',
+  nodate: 'Whenever you can',
+  done: 'Finished',
+};
+
+// Which heading a task sits under on My tasks.
+export function taskGroup(task: MyTask, today: string): TaskGroup {
+  if (task.progress === 'DONE') return 'done';
+  if (task.deadline && task.deadline < today) return 'overdue';
+  const friday = addDays(mondayOfIso(today), 4);
+  const soonest = [task.deadline, task.startDay].filter(Boolean).sort()[0] as string | undefined;
+  if (!soonest) return 'nodate';
+  return soonest <= friday ? 'week' : 'later';
+}
+
+export function shortMonth(iso: string) {
+  return MONTHS[isoToDate(iso).getUTCMonth()];
+}
+
+export const REASONS = [
+  { label: 'Annual leave', icon: '🌴' },
+  { label: 'Sick leave', icon: '🤒' },
+  { label: 'Training', icon: '📚' },
+  { label: 'Personal', icon: '🏠' },
+  { label: 'Public holiday', icon: '🎉' },
+];
+export function reasonIcon(note: string | null) {
+  const n = (note ?? '').toLowerCase();
+  const hit = REASONS.find((r) => n.startsWith(r.label.toLowerCase()) || n.includes(r.label.split(' ')[0].toLowerCase()));
+  return hit ? hit.icon : '🗓️';
+}
+
+// Short text under a date on a ticket stub: "late", "today", "in 3 days"…
+export function stubLabel(deadline: string | null, progress: Progress, today = todayIso()) {
+  if (!deadline) return 'no deadline';
+  if (progress === 'DONE') return 'done';
+  const n = daysBetween(today, deadline);
+  if (n < 0) return `${-n} day${n === -1 ? '' : 's'} late`;
+  if (n === 0) return 'due today';
+  if (n === 1) return 'tomorrow';
+  return `in ${n} days`;
+}

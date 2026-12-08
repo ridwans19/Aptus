@@ -2,15 +2,18 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { addMyDaysOff, removeMyDayOff } from './actions';
+import { addMyDaysOff, removeMyDaysOff } from './actions';
 import {
+  REASONS,
   addDays,
   daysBetween,
+  dowShort,
   fmtDay,
-  fmtLong,
   isWeekend,
   isoToDate,
   monthName,
+  reasonIcon,
+  shortMonth,
   taskDays,
 } from '@/lib/employee-view';
 
@@ -20,18 +23,45 @@ type Props = {
   today: string;
 };
 
-const REASONS = ['Annual leave', 'Sick leave', 'Training', 'Personal', 'Public holiday'];
+type Block = { from: string; to: string; days: string[]; note: string | null };
+
+// Monday-first cells for one month (null = empty slot before the 1st).
+function monthCells(y: number, m: number) {
+  const first = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  const lead = (isoToDate(first).getUTCDay() + 6) % 7;
+  const count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => addDays(first, i))] as (string | null)[];
+}
+
+// Group single days off into blocks (a week of leave shows as one item).
+function toBlocks(list: { date: string; note: string | null }[]): Block[] {
+  const blocks: Block[] = [];
+  for (const a of list) {
+    const last = blocks[blocks.length - 1];
+    let gapOnlyWeekend = false;
+    if (last) {
+      gapOnlyWeekend = true;
+      for (let d = addDays(last.to, 1); d < a.date; d = addDays(d, 1)) if (!isWeekend(d)) gapOnlyWeekend = false;
+    }
+    if (last && gapOnlyWeekend && (last.note ?? '') === (a.note ?? '')) {
+      last.to = a.date;
+      last.days.push(a.date);
+    } else blocks.push({ from: a.date, to: a.date, days: [a.date], note: a.note });
+  }
+  return blocks;
+}
 
 export default function AvailabilityClient({ absences, tasks, today }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   const t = isoToDate(today);
-  const [month, setMonth] = useState({ y: t.getUTCFullYear(), m: t.getUTCMonth() });
-  const [selected, setSelected] = useState<string | null>(null);
-  const [until, setUntil] = useState('');
+  const [view, setView] = useState({ y: t.getUTCFullYear(), m: t.getUTCMonth() });
+  const [start, setStart] = useState<string | null>(null);
+  const [end, setEnd] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const [message, setMessage] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [toast, setToast] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
   const offMap = useMemo(() => new Map(absences.map((a) => [a.date, a.note])), [absences]);
   const taskByDay = useMemo(() => {
@@ -40,205 +70,283 @@ export default function AvailabilityClient({ absences, tasks, today }: Props) {
     return m;
   }, [tasks]);
 
-  // Calendar cells for the visible month, Monday first.
-  const first = `${month.y}-${String(month.m + 1).padStart(2, '0')}-01`;
-  const lead = (isoToDate(first).getUTCDay() + 6) % 7;
-  const daysInMonth = new Date(Date.UTC(month.y, month.m + 1, 0)).getUTCDate();
-  const cells: (string | null)[] = [
-    ...Array(lead).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => addDays(first, i)),
-  ];
+  const months = [0, 1].map((k) => {
+    const d = new Date(Date.UTC(view.y, view.m + k, 1));
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth() };
+  });
 
-  function shiftMonth(delta: number) {
-    const d = new Date(Date.UTC(month.y, month.m + delta, 1));
-    setMonth({ y: d.getUTCFullYear(), m: d.getUTCMonth() });
+  // The range being chosen (with a live preview while hovering for the end day).
+  const rangeEnd = end ?? (start && hover && hover > start ? hover : start);
+  const inRange = (d: string) => !!start && !!rangeEnd && d >= start && d <= rangeEnd;
+  const pickedDays =
+    start && rangeEnd
+      ? Array.from({ length: daysBetween(start, rangeEnd) + 1 }, (_, i) => addDays(start, i)).filter((d) => !isWeekend(d))
+      : [];
+  const editingExisting = !!start && start === rangeEnd && offMap.has(start);
+  const clashes = [...new Set(pickedDays.flatMap((d) => taskByDay.get(d) ?? []))];
+
+  function shift(delta: number) {
+    const d = new Date(Date.UTC(view.y, view.m + delta, 1));
+    setView({ y: d.getUTCFullYear(), m: d.getUTCMonth() });
   }
 
-  function pick(day: string) {
-    setMessage(null);
-    setSelected(day);
-    setUntil('');
-    setNote(offMap.get(day) ?? '');
+  function clear() {
+    setStart(null);
+    setEnd(null);
+    setNote('');
   }
 
-  const rangeEnd = until && selected && until > selected ? until : selected;
-  const rangeDays = selected && rangeEnd
-    ? Array.from({ length: daysBetween(selected, rangeEnd) + 1 }, (_, i) => addDays(selected, i)).filter((d) => !isWeekend(d))
-    : [];
-  const clashes = [...new Set(rangeDays.flatMap((d) => taskByDay.get(d) ?? []))];
-  const selectedIsOff = selected ? offMap.has(selected) : false;
+  function pick(d: string) {
+    setToast(null);
+    if (offMap.has(d) && (!start || end)) {
+      // Clicking a booked day opens it for editing.
+      setStart(d);
+      setEnd(d);
+      setNote(offMap.get(d) ?? '');
+      return;
+    }
+    if (!start || end) {
+      setStart(d);
+      setEnd(null);
+      return;
+    }
+    if (d < start) setStart(d);
+    else setEnd(d);
+  }
 
   function save() {
-    if (!selected) return;
+    if (!start) return;
+    const from = start;
+    const to = rangeEnd ?? start;
     startTransition(async () => {
-      const res = await addMyDaysOff({ from: selected, to: rangeEnd ?? selected, note });
+      const res = await addMyDaysOff({ from, to, note });
       if (!res.ok) {
-        setMessage({ tone: 'err', text: res.error });
+        setToast({ tone: 'err', text: res.error });
         return;
       }
-      setMessage({ tone: 'ok', text: res.added === 1 ? `Saved ${fmtDay(selected)} as a day off.` : `Saved ${res.added} working days off.` });
-      setSelected(null);
-      setUntil('');
-      setNote('');
+      setToast({ tone: 'ok', text: res.added === 1 ? `${fmtDay(from)} is booked off. Enjoy!` : `${res.added} working days booked off. Enjoy!` });
+      clear();
       router.refresh();
     });
   }
 
-  function remove(day: string) {
+  function cancel(days: string[], label: string) {
     startTransition(async () => {
-      const res = await removeMyDayOff(day);
-      if (!res.ok) setMessage({ tone: 'err', text: res.error ?? 'Could not remove it.' });
-      else {
-        setMessage({ tone: 'ok', text: `${fmtDay(day)} is a working day again.` });
-        if (selected === day) setSelected(null);
-        router.refresh();
+      const res = await removeMyDaysOff(days);
+      if (!res.ok) {
+        setToast({ tone: 'err', text: res.error ?? 'Could not cancel it.' });
+        return;
       }
+      setToast({ tone: 'ok', text: `${label} is back to a working day.` });
+      clear();
+      router.refresh();
     });
   }
 
-  const upcoming = absences.filter((a) => a.date >= today);
-  const pastCount = absences.length - upcoming.length;
+  const upcoming = toBlocks(absences.filter((a) => a.date >= today));
+  const thisYear = absences.filter((a) => a.date.slice(0, 4) === today.slice(0, 4));
+  const byReason = REASONS.map((r) => ({ ...r, n: thisYear.filter((a) => reasonIcon(a.note) === r.icon).length })).filter((r) => r.n);
+  const other = thisYear.length - byReason.reduce((s, r) => s + r.n, 0);
 
   return (
-    <div className="emp-page">
-      <header className="emp-page-head">
+    <div className="da">
+      <header className="dt-head">
         <div>
-          <h1 className="page-title">Availability</h1>
-          <p className="page-sub">Mark the days you can’t work. You won’t be given tasks on those days.</p>
+          <h1 className="dt-title">Time <em>away</em></h1>
+          <p className="dt-sub">Pick the days you can’t work. Nobody can schedule you on them.</p>
+        </div>
+        <div className="da-year">
+          <strong>{thisYear.length}</strong>
+          <span>
+            day{thisYear.length === 1 ? '' : 's'} off
+            <br />
+            booked in {today.slice(0, 4)}
+          </span>
+          {(byReason.length > 0 || other > 0) && (
+            <div className="da-year-tags">
+              {byReason.map((r) => (
+                <i key={r.label} title={r.label}>{r.icon} {r.n}</i>
+              ))}
+              {other > 0 && <i title="Other">🗓️ {other}</i>}
+            </div>
+          )}
         </div>
       </header>
 
-      {message && <div className={`emp-banner ${message.tone}`}>{message.text}</div>}
+      {toast && <div className={`da-toast ${toast.tone}`}><b>{toast.tone === 'ok' ? '✓' : '!'}</b>{toast.text}</div>}
 
-      <div className="emp-avail-layout">
-        {/* ---------- Calendar ---------- */}
-        <section className="emp-card">
-          <div className="emp-card-head">
-            <h3>{monthName(month.m)} {month.y}</h3>
-            <div className="week-nav">
-              <button aria-label="Previous month" onClick={() => shiftMonth(-1)}>‹</button>
-              <button aria-label="Next month" onClick={() => shiftMonth(1)}>›</button>
-            </div>
+      <div className="da-layout">
+        {/* ---------- two-month calendar ---------- */}
+        <section className="dw-board da-cal" onMouseLeave={() => setHover(null)}>
+          <div className="dw-pager da-cal-nav">
+            <button aria-label="Previous month" onClick={() => shift(-1)}>←</button>
+            <button aria-label="Next month" onClick={() => shift(1)}>→</button>
           </div>
-          <div className="emp-month">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-              <div key={d} className="emp-dow">{d}</div>
-            ))}
-            {cells.map((d, i) => {
-              if (!d) return <div key={`b${i}`} />;
-              const weekend = isWeekend(d);
-              const past = d < today;
-              const off = offMap.has(d);
-              const busy = taskByDay.has(d);
-              const inRange = rangeDays.includes(d);
+          <div className="da-months">
+            {months.map(({ y, m }) => {
+              const cells = monthCells(y, m);
               return (
-                <button
-                  key={d}
-                  className={[
-                    'emp-cal-day',
-                    weekend && 'weekend',
-                    past && 'past',
-                    off && 'off',
-                    d === today && 'today',
-                    inRange && 'picked',
-                  ].filter(Boolean).join(' ')}
-                  disabled={weekend || (past && !off)}
-                  onClick={() => pick(d)}
-                  title={off ? `Day off${offMap.get(d) ? ': ' + offMap.get(d) : ''}` : busy ? `Tasks: ${taskByDay.get(d)!.join(', ')}` : undefined}
-                >
-                  <span>{isoToDate(d).getUTCDate()}</span>
-                  {busy && !off && <i className="emp-cal-dot" />}
-                </button>
+                <div key={`${y}-${m}`} className="da-month">
+                  <h2 className="da-month-title">{monthName(m)} <span>{y}</span></h2>
+                  <div className="da-grid">
+                    {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+                      <div key={i} className="da-dow">{d}</div>
+                    ))}
+                    {cells.map((d, i) => {
+                      if (!d) return <div key={'b' + i} />;
+                      const col = i % 7;
+                      const weekend = isWeekend(d);
+                      const past = d < today;
+                      const off = offMap.has(d);
+                      const sel = inRange(d);
+                      const cls = [
+                        'da-day',
+                        weekend && 'is-weekend',
+                        past && 'is-past',
+                        d === today && 'is-today',
+                        off && 'is-off',
+                        off && col > 0 && offMap.has(addDays(d, -1)) && 'off-l',
+                        off && col < 6 && offMap.has(addDays(d, 1)) && 'off-r',
+                        sel && 'in-range',
+                        sel && d === start && 'r-start',
+                        sel && d === rangeEnd && 'r-end',
+                      ]
+                        .filter(Boolean)
+                        .join(' ');
+                      return (
+                        <button
+                          key={d}
+                          className={cls}
+                          disabled={weekend || (past && !off)}
+                          onClick={() => pick(d)}
+                          onMouseEnter={() => setHover(d)}
+                          title={off ? offMap.get(d) || 'Day off' : taskByDay.has(d) ? `Work: ${taskByDay.get(d)!.join(', ')}` : undefined}
+                        >
+                          <span>{isoToDate(d).getUTCDate()}</span>
+                          {taskByDay.has(d) && !off && <i />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </div>
-          <div className="emp-legend">
-            <span><i className="lg off" /> Day off</span>
-            <span><i className="lg busy" /> You have work</span>
-            <span><i className="lg today" /> Today</span>
+          <div className="da-legend">
+            <span><b className="lg-off" />Day off</span>
+            <span><b className="lg-work" />You have work</span>
+            <span><b className="lg-today" />Today</span>
           </div>
         </section>
 
-        <div>
-          {/* ---------- Editor ---------- */}
-          <section className="emp-card">
-            <div className="emp-card-head">
-              <h3>{selected ? (selectedIsOff ? 'Edit day off' : 'Book time off') : 'Book time off'}</h3>
+        {/* ---------- booking panel ---------- */}
+        <aside className="da-book">
+          {!start ? (
+            <div className="da-book-empty">
+              <span>🗓️</span>
+              <p>Pick your first day on the calendar.</p>
+              <small>Then pick a last day for a longer break. Weekends are skipped for you.</small>
             </div>
-            {!selected ? (
-              <div className="emp-empty small">Pick a day on the calendar to get started.</div>
-            ) : (
-              <div className="emp-editor">
-                <div className="emp-editor-date">{fmtLong(selected)}</div>
-                {selected < today ? (
-                  <p className="field-hint">This day has already passed.</p>
-                ) : (
+          ) : (
+            <>
+              <div className="da-book-k">
+                {editingExisting ? 'Booked day off' : end || hover ? 'Your time off' : 'Pick a last day, or book just this one'}
+              </div>
+              <div className="da-book-dates">
+                <div>
+                  <span>{dowShort(start)}</span>
+                  <strong>{isoToDate(start).getUTCDate()}</strong>
+                  <em>{shortMonth(start)}</em>
+                </div>
+                {rangeEnd && rangeEnd !== start && (
                   <>
-                    {!selectedIsOff && (
-                      <div className="field-group">
-                        <label className="field-label" htmlFor="until">Until (optional, for more than one day)</label>
-                        <input id="until" type="date" min={selected} value={until} onChange={(e) => setUntil(e.target.value)} />
-                        {rangeDays.length > 1 && <div className="field-hint">{rangeDays.length} working days, weekends skipped</div>}
-                      </div>
-                    )}
-                    <div className="field-group">
-                      <label className="field-label" htmlFor="reason">Reason</label>
-                      <div className="emp-reason-chips">
-                        {REASONS.map((r) => (
-                          <button key={r} type="button" className={note === r ? 'active' : ''} onClick={() => setNote(r)}>{r}</button>
-                        ))}
-                      </div>
-                      <input id="reason" type="text" placeholder="Or write your own" value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} />
-                    </div>
-                    {clashes.length > 0 && (
-                      <div className="emp-warn">
-                        You already have work on {rangeDays.length > 1 ? 'these days' : 'this day'}: <strong>{clashes.join(', ')}</strong>. Your manager will see the clash and can move it.
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button className="btn btn-primary btn-sm" onClick={save} disabled={isPending}>
-                        {isPending ? 'Saving…' : selectedIsOff ? 'Update reason' : 'Save day off'}
-                      </button>
-                      {selectedIsOff && (
-                        <button className="btn btn-danger-ghost btn-sm" onClick={() => remove(selected)} disabled={isPending}>
-                          Remove day off
-                        </button>
-                      )}
-                      <button className="btn btn-ghost btn-sm" onClick={() => setSelected(null)}>Cancel</button>
+                    <i>→</i>
+                    <div>
+                      <span>{dowShort(rangeEnd)}</span>
+                      <strong>{isoToDate(rangeEnd).getUTCDate()}</strong>
+                      <em>{shortMonth(rangeEnd)}</em>
                     </div>
                   </>
                 )}
               </div>
-            )}
-          </section>
+              <div className="da-book-count">
+                {pickedDays.length} working day{pickedDays.length === 1 ? '' : 's'}
+              </div>
 
-          {/* ---------- Booked list ---------- */}
-          <section className="emp-card">
-            <div className="emp-card-head">
-              <h3>Booked days off</h3>
-              <span className="pill">{upcoming.length} upcoming</span>
-            </div>
-            {upcoming.length === 0 ? (
-              <div className="emp-empty small">Nothing booked yet.</div>
-            ) : (
-              upcoming.map((a) => (
-                <div key={a.date} className="emp-row static">
-                  <span className="emp-date-badge">
-                    <span>{fmtDay(a.date).split(' ')[0]}</span>
-                    <strong>{isoToDate(a.date).getUTCDate()}</strong>
-                  </span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span className="emp-row-title">{fmtLong(a.date)}</span>
-                    <span className="emp-row-meta">{a.note || 'No reason given'}</span>
-                  </span>
-                  <button className="btn btn-danger-ghost btn-sm" onClick={() => remove(a.date)} disabled={isPending}>Remove</button>
-                </div>
-              ))
-            )}
-            {pastCount > 0 && <div className="field-hint" style={{ padding: '10px 0 0' }}>{pastCount} past day{pastCount === 1 ? '' : 's'} off not shown.</div>}
-          </section>
-        </div>
+              <div className="da-reasons">
+                {REASONS.map((r) => (
+                  <button key={r.label} className={note === r.label ? 'on' : ''} onClick={() => setNote(r.label)}>
+                    <span>{r.icon}</span>
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                className="da-note"
+                type="text"
+                placeholder="Or write your own reason"
+                value={note}
+                maxLength={120}
+                onChange={(e) => setNote(e.target.value)}
+              />
+
+              {clashes.length > 0 && (
+                <p className="da-clash">
+                  Heads up: you have <strong>{clashes.join(', ')}</strong> on {pickedDays.length > 1 ? 'these days' : 'this day'}. Your manager
+                  will see it and can move the work.
+                </p>
+              )}
+
+              <button className="dw-btn dw-btn-dark da-save" onClick={save} disabled={isPending || start < today}>
+                {isPending ? 'Saving…' : editingExisting ? 'Update reason' : 'Book it'} {!isPending && <span>→</span>}
+              </button>
+              <div className="da-book-foot">
+                {editingExisting && (
+                  <button className="dw-btn dw-btn-danger dw-btn-sm" onClick={() => cancel([start], fmtDay(start))} disabled={isPending}>
+                    Cancel this day off
+                  </button>
+                )}
+                <button className="dw-btn dw-btn-ghost dw-btn-sm" onClick={clear}>Clear</button>
+              </div>
+            </>
+          )}
+        </aside>
       </div>
+
+      {/* ---------- upcoming time off as stamps ---------- */}
+      <section>
+        <header className="dw-row-head">
+          <h2 className="dw-h2">Coming up</h2>
+        </header>
+        {upcoming.length === 0 ? (
+          <p className="dw-quiet">No time off booked yet. Everyone needs a break now and then. 🌤️</p>
+        ) : (
+          <div className="da-stamps">
+            {upcoming.map((b) => {
+              const label = b.from === b.to ? fmtDay(b.from) : `${fmtDay(b.from)} – ${fmtDay(b.to)}`;
+              const inDays = daysBetween(today, b.from);
+              return (
+                <div key={b.from} className="stamp da-stamp">
+                  <button className="da-stamp-x" onClick={() => cancel(b.days, label)} disabled={isPending} aria-label={`Cancel ${label}`} title="Cancel this time off">×</button>
+                  <span className="stamp-icon">{reasonIcon(b.note)}</span>
+                  <span className="da-stamp-days">
+                    {isoToDate(b.from).getUTCDate()}
+                    {b.from !== b.to && <>–{isoToDate(b.to).getUTCDate()}</>}
+                  </span>
+                  <span className="da-stamp-mon">
+                    {shortMonth(b.from)}
+                    {shortMonth(b.to) !== shortMonth(b.from) ? ` – ${shortMonth(b.to)}` : ''}
+                  </span>
+                  <span className="stamp-note">{b.note || 'Day off'}</span>
+                  <span className="da-stamp-len">
+                    {b.days.length} day{b.days.length === 1 ? '' : 's'} · {inDays === 0 ? 'today' : `in ${inDays}d`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

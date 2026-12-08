@@ -41,6 +41,10 @@ model Employee {
   invitedAt         DateTime?
   clerkInvitationId String?
 
+  // Profile photo uploaded by the employee: a small square JPEG stored as a
+  // data URL (resized in the browser to 320x320 before upload).
+  avatarUrl String?
+
   skills   EmployeeSkill[]
   absences Absence[]
   tasks    Task[]

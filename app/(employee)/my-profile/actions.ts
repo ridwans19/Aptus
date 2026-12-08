@@ -48,3 +48,19 @@ export async function removeMySkill(skillName: string): Promise<Result> {
   refresh();
   return { ok: true };
 }
+
+// Profile photo. The browser crops and shrinks the image to a 320x320 JPEG
+// first, so what arrives here is a small data URL (or null to remove it).
+const MAX_AVATAR_CHARS = 400_000; // about 300 KB, far above a 320px JPEG
+export async function updateMyAvatar(dataUrl: string | null): Promise<Result> {
+  const me = await assertEmployee();
+  if (dataUrl !== null) {
+    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
+      return { ok: false, error: 'That file is not a supported image.' };
+    }
+    if (dataUrl.length > MAX_AVATAR_CHARS) return { ok: false, error: 'That image is too large.' };
+  }
+  await prisma.employee.update({ where: { id: me.id }, data: { avatarUrl: dataUrl } });
+  refresh();
+  return { ok: true };
+}

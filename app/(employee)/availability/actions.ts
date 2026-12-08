@@ -54,3 +54,15 @@ export async function removeMyDayOff(date: string): Promise<{ ok: boolean; error
   refresh();
   return { ok: true };
 }
+
+// Removes several days off at once (used to cancel a whole block of leave).
+export async function removeMyDaysOff(dates: string[]): Promise<{ ok: boolean; error?: string }> {
+  const me = await assertEmployee();
+  const valid = dates.filter((d) => ISO.test(d)).slice(0, 60);
+  if (!valid.length) return { ok: false, error: 'Nothing to remove.' };
+  await prisma.absence.deleteMany({
+    where: { employeeId: me.id, date: { in: valid.map((d) => new Date(d + 'T00:00:00.000Z')) } },
+  });
+  refresh();
+  return { ok: true };
+}
