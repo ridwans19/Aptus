@@ -15,6 +15,8 @@ export type Employee = {
   capacity: number;
   skills: Record<string, number>;
   unavailableDates: Record<string, { note: string | null }>;
+  // Only filled in on the Team page: has this person accepted their invite?
+  access?: 'active' | 'pending' | 'not-invited';
 };
 
 export type TaskLite = {

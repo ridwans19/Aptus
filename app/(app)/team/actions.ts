@@ -3,6 +3,7 @@
 import { assertManager } from '@/lib/auth';
 
 import { prisma } from '@/lib/prisma';
+import { sendClerkInvite, revokeClerkInvite } from '@/lib/invites';
 import { revalidatePath } from 'next/cache';
 
 const PALETTE = ['#2F6F63', '#C98A3E', '#5B6570', '#C1554B', '#3E7C9B', '#8C6FB5', '#4C8B4C'];
@@ -14,25 +15,60 @@ function refreshTeamViews() {
   revalidatePath('/schedule');
 }
 
-export async function inviteEmployee(input: { name: string; email: string }) {
+type InviteResult = { ok: true } | { ok: false; error: string };
+
+// Adds the person to the team, then has Clerk email them an invitation.
+// They only get into Aptus after they press "Accept" in that email.
+export async function inviteEmployee(input: { name: string; email: string }): Promise<InviteResult> {
   await assertManager();
   const name = input.name.trim();
-  const email = input.email.trim();
-  if (!name || !email) throw new Error('Name and email are required.');
+  const email = input.email.trim().toLowerCase();
+  if (!name || !email) return { ok: false, error: 'Name and email are both required.' };
+
+  const existing = await prisma.employee.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    select: { id: true },
+  });
+  if (existing) return { ok: false, error: 'Someone with that email is already on the team.' };
+
+  const invite = await sendClerkInvite(email);
+  if (!invite.ok) return invite; // nothing saved, so the manager can fix the email and retry
 
   const count = await prisma.employee.count();
-  const color = PALETTE[count % PALETTE.length];
-
   await prisma.employee.create({
     data: {
       name,
       email,
       title: 'New team member',
-      color,
+      color: PALETTE[count % PALETTE.length],
+      invitedAt: new Date(),
+      clerkInvitationId: invite.invitationId,
     },
   });
 
   refreshTeamViews();
+  return { ok: true };
+}
+
+// Sends (or re-sends) the invite email to someone already on the team who
+// has not accepted yet. The previous invite link stops working.
+export async function sendInvite(employeeId: string): Promise<InviteResult> {
+  await assertManager();
+  const emp = await prisma.employee.findUnique({ where: { id: employeeId } });
+  if (!emp) return { ok: false, error: 'That person is no longer on the team.' };
+  if (emp.clerkId) return { ok: false, error: `${emp.name} has already accepted and can sign in.` };
+
+  await revokeClerkInvite(emp.clerkInvitationId);
+  const invite = await sendClerkInvite(emp.email);
+  if (!invite.ok) return invite;
+
+  await prisma.employee.update({
+    where: { id: employeeId },
+    data: { invitedAt: new Date(), clerkInvitationId: invite.invitationId },
+  });
+
+  refreshTeamViews();
+  return { ok: true };
 }
 
 export async function removeEmployee(employeeId: string) {
@@ -47,7 +83,9 @@ export async function removeEmployee(employeeId: string) {
     data: { employeeId: null, status: 'UNASSIGNED', scheduledDate: null },
   });
 
-  await prisma.employee.delete({ where: { id: employeeId } });
+  // If they never accepted, cancel the invite so the email link stops working.
+  const removed = await prisma.employee.delete({ where: { id: employeeId } });
+  if (!removed.clerkId) await revokeClerkInvite(removed.clerkInvitationId);
 
   refreshTeamViews();
 }

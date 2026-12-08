@@ -34,6 +34,9 @@ export default async function TeamPage() {
     capacity: e.capacityHours,
     skills: Object.fromEntries(e.skills.map((es) => [es.skill.name, es.level])),
     unavailableDates: absencesByEmployee[e.id] || {},
+    // Signed in at least once = accepted. Otherwise: invited and waiting, or never invited.
+    access: (e.clerkId ? 'active' : e.invitedAt ? 'pending' : 'not-invited') as
+      'active' | 'pending' | 'not-invited',
   }));
 
   const assignments = taskRows

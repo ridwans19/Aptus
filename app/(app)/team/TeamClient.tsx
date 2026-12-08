@@ -6,6 +6,7 @@ import { fmtDate, nextAbsence } from '@/lib/scheduling';
 import type { Employee, TaskLite } from '@/lib/scheduling';
 import {
   inviteEmployee,
+  sendInvite,
   removeEmployee,
   setEmployeeSkill,
   removeEmployeeSkill,
@@ -212,6 +213,8 @@ export default function TeamClient({ employees, assignments, weekHoursUsed, skil
   const [personId, setPersonId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [listError, setListError] = useState('');
+  const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState('');
 
   const [newSkill, setNewSkill] = useState('');
   const [catalogError, setCatalogError] = useState('');
@@ -223,26 +226,47 @@ export default function TeamClient({ employees, assignments, weekHoursUsed, skil
       [e.name, e.email, e.title, ...Object.keys(e.skills)].some((t) => t.toLowerCase().includes(q))
   );
 
-  function sendInvite() {
+  function submitInvite() {
     if (!inviteName.trim() || !inviteEmail.trim()) {
       setInviteError('Name and email are both required.');
       return;
     }
     setInviteError('');
+    setInviteNotice('');
     startTransition(async () => {
       try {
-        await inviteEmployee({ name: inviteName, email: inviteEmail });
+        const res = await inviteEmployee({ name: inviteName, email: inviteEmail });
+        if (!res.ok) {
+          setInviteError(res.error);
+          return;
+        }
+        setInviteNotice(`Invite sent to ${inviteEmail.trim()}. They get access once they accept it.`);
         setInviteName('');
         setInviteEmail('');
         setShowInviteForm(false);
         router.refresh();
-      } catch (err) {
-        const message = err instanceof Error ? err.message : '';
-        setInviteError(
-          message.includes('Unique constraint')
-            ? 'Someone with that email is already on the team.'
-            : message || 'Could not add this person — please try again.'
-        );
+      } catch {
+        setInviteError('Could not send the invite. Please try again.');
+      }
+    });
+  }
+
+  function handleSendInvite(id: string, email: string) {
+    setInvitingId(id);
+    setListError('');
+    setInviteNotice('');
+    startTransition(async () => {
+      try {
+        const res = await sendInvite(id);
+        if (!res.ok) setListError(res.error);
+        else {
+          setInviteNotice(`Invite sent to ${email}.`);
+          router.refresh();
+        }
+      } catch {
+        setListError('Could not send the invite. Please try again.');
+      } finally {
+        setInvitingId(null);
       }
     });
   }
@@ -340,8 +364,9 @@ export default function TeamClient({ employees, assignments, weekHoursUsed, skil
               <input type="email" placeholder="jordan@company.com" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />
             </div>
             {inviteError && <div className="field-hint" style={{ color: 'var(--rust)' }}>{inviteError}</div>}
-            <button className="btn btn-primary btn-sm" onClick={sendInvite} disabled={isPending}>
-              {isPending ? 'Adding...' : 'Add to team'}
+            <div className="field-hint">They&apos;ll get an email from Clerk and can sign in once they accept it.</div>
+            <button className="btn btn-primary btn-sm" onClick={submitInvite} disabled={isPending}>
+              {isPending ? 'Sending...' : 'Send invite'}
             </button>
           </div>
         )}
@@ -356,6 +381,7 @@ export default function TeamClient({ employees, assignments, weekHoursUsed, skil
         </div>
 
         {listError && <div className="field-hint" style={{ color: 'var(--rust)', padding: '10px 18px 0' }}>{listError}</div>}
+        {inviteNotice && <div className="field-hint" style={{ color: 'var(--teal)', padding: '10px 18px 0' }}>{inviteNotice}</div>}
 
         {visible.map((e) => {
           const used = weekHoursUsed[e.id] || 0;
@@ -370,7 +396,11 @@ export default function TeamClient({ employees, assignments, weekHoursUsed, skil
                 {e.init}
               </div>
               <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => setPersonId(e.id)}>
-                <div className="emp-name" style={{ fontSize: '0.8438rem' }}>{e.name}</div>
+                <div className="emp-name" style={{ fontSize: '0.8438rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {e.name}
+                  {e.access === 'pending' && <span className="pill">Invite pending</span>}
+                  {e.access === 'not-invited' && <span className="pill">Not invited</span>}
+                </div>
                 <div className="mono" style={{ fontSize: '0.6875rem', color: 'var(--ink-soft)' }}>{e.email} · {e.title}</div>
                 <div className="skill-tag-row">
                   {Object.entries(e.skills).length ? (
@@ -398,6 +428,16 @@ export default function TeamClient({ employees, assignments, weekHoursUsed, skil
                   </div>
                 )}
               </div>
+              {e.access !== 'active' && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  style={{ flexShrink: 0 }}
+                  onClick={() => handleSendInvite(e.id, e.email)}
+                  disabled={invitingId === e.id}
+                >
+                  {invitingId === e.id ? 'Sending...' : e.access === 'pending' ? 'Resend invite' : 'Send invite'}
+                </button>
+              )}
               <button
                 className="btn btn-danger-ghost btn-sm"
                 style={{ flexShrink: 0 }}

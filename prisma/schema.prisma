@@ -36,6 +36,11 @@ model Employee {
   color         String   @default("#2F6F63")
   createdAt     DateTime @default(now())
 
+  // Invite flow: a manager adds someone on the Team page, Clerk emails them an
+  // invitation, and they get access once they accept it (clerkId gets set).
+  invitedAt         DateTime?
+  clerkInvitationId String?
+
   skills   EmployeeSkill[]
   absences Absence[]
   tasks    Task[]
