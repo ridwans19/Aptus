@@ -140,11 +140,22 @@ type Filter = 'active' | 'done' | 'all';
 export default function MyTasksClient({ tasks, today }: { tasks: MyTask[]; today: string }) {
   const [filter, setFilter] = useState<Filter>('active');
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   const active = tasks.filter((t) => t.progress !== 'DONE').sort(byUrgency);
   const done = tasks.filter((t) => t.progress === 'DONE');
-  const shown = filter === 'active' ? active : filter === 'done' ? done : [...active, ...done];
   const hours = active.reduce((s, t) => s + t.hours, 0);
+
+  // Search matches the task name, project, client or any required skill.
+  const q = query.trim().toLowerCase();
+  const matches = (t: MyTask) =>
+    !q ||
+    [t.name, t.projectName ?? '', t.clientName ?? '', ...t.requirements.map((r) => r.skill)].some((f) =>
+      f.toLowerCase().includes(q)
+    );
+  const inTab = filter === 'active' ? active : filter === 'done' ? done : [...active, ...done];
+  const shown = inTab.filter(matches);
+  const elsewhere = q && filter !== 'all' ? tasks.filter(matches).length - shown.length : 0;
 
   // Arriving from My Week with #taskId: show it and briefly highlight it.
   useEffect(() => {
@@ -185,12 +196,41 @@ export default function MyTasksClient({ tasks, today }: { tasks: MyTask[]; today
         </div>
       </header>
 
-      {tasks.length > 0 && filter === 'active' && (
-        <p className="emp-tip">Update the status as you go. Your manager sees your progress straight away.</p>
+      {tasks.length > 0 && (
+        <div className="emp-search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="M16 16l4.5 4.5" />
+          </svg>
+          <input
+            type="text"
+            placeholder="Search by task, project, client or skill…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search my tasks"
+          />
+          {query && (
+            <button className="emp-search-clear" onClick={() => setQuery('')} aria-label="Clear search">×</button>
+          )}
+        </div>
       )}
 
-      {shown.length === 0 ? (
-        <div className="emp-card emp-empty big">
+      {q && (
+        <p className="emp-tip">
+          {shown.length} result{shown.length === 1 ? '' : 's'} for “{query.trim()}”
+          {elsewhere > 0 && (
+            <>
+              {' '}· {elsewhere} more in other tabs.{' '}
+              <button className="emp-inline-btn" onClick={() => setFilter('all')}>Show all</button>
+            </>
+          )}
+        </p>
+      )}
+
+      {shown.length === 0 && q ? (
+        <div className="emp-empty big">No tasks match “{query.trim()}”.</div>
+      ) : shown.length === 0 ? (
+        <div className="emp-empty big">
           <div className="emp-empty-icon">{filter === 'done' ? '○' : '☀'}</div>
           {tasks.length === 0
             ? 'No tasks yet. When your manager assigns you something, it’ll appear here.'

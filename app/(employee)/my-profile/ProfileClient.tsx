@@ -188,7 +188,7 @@ export default function ProfileClient({ me, skills, catalog, stats }: Props) {
             )}
           </div>
           {(skillError || savedNote) && (
-            <div className="field-hint" style={{ padding: '0 18px 14px', margin: 0, color: skillError ? 'var(--rust)' : 'var(--teal)' }}>
+            <div className="field-hint" style={{ padding: '4px 0 10px', margin: 0, color: skillError ? 'var(--rust)' : 'var(--teal)' }}>
               {skillError || savedNote}
             </div>
           )}
@@ -197,7 +197,7 @@ export default function ProfileClient({ me, skills, catalog, stats }: Props) {
         {/* ---------- Level guide ---------- */}
         <section className="emp-card">
           <div className="emp-card-head"><h3>What the levels mean</h3></div>
-          <div style={{ padding: '4px 18px 16px' }}>
+          <div>
             {[1, 2, 3, 4, 5].map((n) => (
               <div key={n} className="emp-guide-row">
                 <span className="emp-guide-badge">L{n}</span>

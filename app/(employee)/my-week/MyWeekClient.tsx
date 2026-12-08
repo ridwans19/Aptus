@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useState } from 'react';
 import {
   type MyTask,
-  LEVEL_NAMES,
   PROGRESS_LABEL,
   addDays,
   byUrgency,
@@ -23,7 +22,6 @@ type Props = {
   me: { name: string; title: string; capacity: number };
   tasks: MyTask[];
   absences: { date: string; note: string | null }[];
-  skills: { skill: string; level: number }[];
   today: string;
 };
 
@@ -53,7 +51,7 @@ function CapacityRing({ used, capacity }: { used: number; capacity: number }) {
 
 const PROGRESS_CLASS = { NOT_STARTED: 'p-todo', IN_PROGRESS: 'p-doing', DONE: 'p-done' } as const;
 
-export default function MyWeekClient({ me, tasks, absences, skills, today }: Props) {
+export default function MyWeekClient({ me, tasks, absences, today }: Props) {
   const [weekOffset, setWeekOffset] = useState(0);
   const days = workWeek(addDays(today, weekOffset * 7));
   const absenceByDay = new Map(absences.map((a) => [a.date, a.note]));
@@ -72,13 +70,6 @@ export default function MyWeekClient({ me, tasks, absences, skills, today }: Pro
   const todayDate = isoToDate(today);
   const weekLabel =
     weekOffset === 0 ? 'This week' : weekOffset === 1 ? 'Next week' : weekOffset === -1 ? 'Last week' : `Week of ${fmtDay(days[0])}`;
-
-  const checklist = [
-    { done: skills.length > 0, label: 'Add your skills', hint: 'So you’re matched to the right tasks', href: '/my-profile' },
-    { done: me.title !== 'New team member', label: 'Set your job title', hint: 'So the team knows what you do', href: '/my-profile' },
-    { done: absences.length > 0, label: 'Mark any days off', hint: 'You won’t be given work on those days', href: '/availability' },
-  ];
-  const showChecklist = checklist.some((c) => !c.done);
 
   let summary: string;
   if (tasks.length === 0) summary = 'Nothing is assigned to you yet. New work will appear here as soon as it’s given to you.';
@@ -127,27 +118,6 @@ export default function MyWeekClient({ me, tasks, absences, skills, today }: Pro
           <div className="emp-stat-label">Next day off</div>
         </div>
       </section>
-
-      {/* ---------- Getting started ---------- */}
-      {showChecklist && (
-        <section className="emp-card emp-start">
-          <div className="emp-card-head">
-            <h3>Getting started</h3>
-            <span className="pill">{checklist.filter((c) => c.done).length}/{checklist.length} done</span>
-          </div>
-          <div className="emp-start-list">
-            {checklist.map((c) => (
-              <Link key={c.label} href={c.href} className={`emp-start-item ${c.done ? 'done' : ''}`}>
-                <span className="emp-check">{c.done ? '✓' : ''}</span>
-                <span>
-                  <span className="emp-start-label">{c.label}</span>
-                  <span className="emp-start-hint">{c.hint}</span>
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* ---------- Week strip ---------- */}
       <section className="emp-card">
@@ -226,7 +196,7 @@ export default function MyWeekClient({ me, tasks, absences, skills, today }: Pro
           )}
         </section>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div>
           {/* ---------- Days off ---------- */}
           <section className="emp-card">
             <div className="emp-card-head">
@@ -251,31 +221,6 @@ export default function MyWeekClient({ me, tasks, absences, skills, today }: Pro
             )}
           </section>
 
-          {/* ---------- Skills ---------- */}
-          <section className="emp-card">
-            <div className="emp-card-head">
-              <h3>Your skills</h3>
-              <Link href="/my-profile" className="emp-link">Update →</Link>
-            </div>
-            {skills.length === 0 ? (
-              <div className="emp-empty small">
-                You haven’t added any skills yet. <Link href="/my-profile" className="emp-link">Add them</Link> so you’re matched to the right work.
-              </div>
-            ) : (
-              <div style={{ padding: '6px 18px 16px' }}>
-                {[...skills].sort((a, b) => b.level - a.level).slice(0, 5).map((s) => (
-                  <div key={s.skill} className="emp-skill-mini">
-                    <span className="emp-skill-mini-name">{s.skill}</span>
-                    <span className="emp-level-dots" title={LEVEL_NAMES[s.level]}>
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <i key={n} className={n <= s.level ? 'on' : ''} />
-                      ))}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         </div>
       </div>
     </div>

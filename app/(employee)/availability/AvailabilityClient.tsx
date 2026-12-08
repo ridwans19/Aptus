@@ -159,7 +159,7 @@ export default function AvailabilityClient({ absences, tasks, today }: Props) {
           </div>
         </section>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div>
           {/* ---------- Editor ---------- */}
           <section className="emp-card">
             <div className="emp-card-head">
@@ -168,7 +168,7 @@ export default function AvailabilityClient({ absences, tasks, today }: Props) {
             {!selected ? (
               <div className="emp-empty small">Pick a day on the calendar to get started.</div>
             ) : (
-              <div style={{ padding: 18 }}>
+              <div className="emp-editor">
                 <div className="emp-editor-date">{fmtLong(selected)}</div>
                 {selected < today ? (
                   <p className="field-hint">This day has already passed.</p>
@@ -235,7 +235,7 @@ export default function AvailabilityClient({ absences, tasks, today }: Props) {
                 </div>
               ))
             )}
-            {pastCount > 0 && <div className="field-hint" style={{ padding: '0 18px 14px' }}>{pastCount} past day{pastCount === 1 ? '' : 's'} off not shown.</div>}
+            {pastCount > 0 && <div className="field-hint" style={{ padding: '10px 0 0' }}>{pastCount} past day{pastCount === 1 ? '' : 's'} off not shown.</div>}
           </section>
         </div>
       </div>
