@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useState, type CSSProperties } from 'react';
 import PersonModal from '@/components/PersonModal';
-import HoursBar from '@/components/HoursBar';
 import { reqSummary, nextAbsence, assignedHoursInWeek } from '@/lib/scheduling';
 import type { Employee, TaskLite as Assignment, UnassignedTaskLite as UnassignedTask } from '@/lib/scheduling';
 import {
@@ -37,27 +36,14 @@ export default function DashboardClient({ managerName, employees, assignments, u
   const weekHours = (id: string) => assignedHoursInWeek(assignments, id, (a) => a.empId, 0);
 
   // ---- headline numbers ----
-  const totalCap = employees.reduce((s, e) => s + e.capacity, 0);
-  const totalUsed = employees.reduce((s, e) => s + weekHours(e.id), 0);
   const overloaded = employees.filter((e) => weekHours(e.id) > e.capacity);
   const awayToday = employees.filter((e) => e.unavailableDates[today]);
 
-  // Group people by how loaded they are, so the bar stays readable however big the team is.
-  const groups = [
-    { key: 'over', label: 'Over capacity', color: '#C1554B', people: employees.filter((e) => weekHours(e.id) > e.capacity) },
-    { key: 'busy', label: 'Busy (over 85%)', color: '#C98A3E', people: employees.filter((e) => weekHours(e.id) <= e.capacity && weekHours(e.id) > e.capacity * 0.85) },
-    { key: 'room', label: 'Has room', color: '#2F6F63', people: employees.filter((e) => weekHours(e.id) <= e.capacity * 0.85) },
-  ];
-  const teamSegments = groups.map((g) => ({
-    key: g.key,
-    label: `${g.label} · ${g.people.length} ${g.people.length === 1 ? 'person' : 'people'}`,
-    hours: g.people.reduce((s, e) => s + weekHours(e.id), 0),
-    color: g.color,
-    over: g.key === 'over',
-  }));
-  const overNote = overloaded.length
-    ? `Over: ${overloaded.slice(0, 3).map((e) => `${firstName(e.name)} ${weekHours(e.id)}/${e.capacity}h`).join(', ')}${overloaded.length > 3 ? ` +${overloaded.length - 3} more` : ''}`
-    : undefined;
+  // ---- today ----
+  const startingToday = assignments.filter((a) => a.day === today);
+  const dueToday = assignments.filter((a) => a.deadline === today);
+  const overdue = assignments.filter((a) => a.deadline && a.deadline < today);
+  const empById = new Map(employees.map((e) => [e.id, e]));
 
   // ---- lists ----
   const byLoad = [...employees].sort((a, b) => weekHours(b.id) / b.capacity - weekHours(a.id) / a.capacity);
@@ -104,7 +90,75 @@ export default function DashboardClient({ managerName, employees, assignments, u
             <Link href="/schedule" className="dw-btn dw-btn-soft">📅 Open schedule</Link>
           </div>
         </div>
-        <HoursBar used={totalUsed} capacity={totalCap} caption="team hours booked this week" segments={teamSegments} note={overNote} />
+        <aside className="today">
+          <header className="today-head">
+            <h2>Today</h2>
+            <span>{dowShort(today)} {t.getUTCDate()} {shortMonth(today)}</span>
+          </header>
+
+          <div className="today-block">
+            <div className="today-k">Away</div>
+            {awayToday.length === 0 ? (
+              <p className="today-calm">✅ Everyone is in</p>
+            ) : (
+              <>
+                {awayToday.slice(0, 3).map((e) => (
+                  <button key={e.id} className="today-row" onClick={() => openPerson(e.id)}>
+                    <span className="today-ic">{reasonIcon(e.unavailableDates[today]?.note ?? null)}</span>
+                    <span className="today-txt">
+                      <strong>{e.name}</strong>
+                      <small>{e.unavailableDates[today]?.note || 'Day off'}</small>
+                    </span>
+                  </button>
+                ))}
+                {awayToday.length > 3 && <p className="today-more">+{awayToday.length - 3} more off today</p>}
+              </>
+            )}
+          </div>
+
+          <div className="today-block">
+            <div className="today-k">Starting today · {startingToday.length}</div>
+            {startingToday.length === 0 ? (
+              <p className="today-calm">Nothing new starts today</p>
+            ) : (
+              <>
+                {startingToday.slice(0, 3).map((a) => {
+                  const emp = empById.get(a.empId);
+                  return (
+                    <button key={a.id} className="today-row" onClick={() => openPerson(a.empId)}>
+                      <span className="today-ic" style={{ background: `color-mix(in srgb, ${projectColor(a.client)} 16%, transparent)`, color: projectColor(a.client) }}>▶</span>
+                      <span className="today-txt">
+                        <strong>{a.name}</strong>
+                        <small>{emp?.name ?? 'Unassigned'} · {a.hours}h</small>
+                      </span>
+                    </button>
+                  );
+                })}
+                {startingToday.length > 3 && <p className="today-more">+{startingToday.length - 3} more starting</p>}
+              </>
+            )}
+          </div>
+
+          <div className="today-block">
+            <div className="today-k">Due today · {dueToday.length}</div>
+            {dueToday.length === 0 ? (
+              <p className="today-calm">Nothing due today 🎉</p>
+            ) : (
+              dueToday.slice(0, 3).map((a) => (
+                <button key={a.id} className="today-row" onClick={() => openPerson(a.empId)}>
+                  <span className="today-ic due">⏰</span>
+                  <span className="today-txt">
+                    <strong>{a.name}</strong>
+                    <small>{empById.get(a.empId)?.name ?? 'Unassigned'}</small>
+                  </span>
+                </button>
+              ))
+            )}
+            {overdue.length > 0 && (
+              <p className="today-late">⚠ {overdue.length} task{overdue.length === 1 ? ' is' : 's are'} overdue, see Due soon below</p>
+            )}
+          </div>
+        </aside>
       </section>
 
       {/* ================= Numbers ================= */}

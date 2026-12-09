@@ -687,3 +687,27 @@ table.matrix th{ font-family:var(--mono); font-weight:500; font-size:0.6562rem; 
 .hb-overflow{ font-size:0.75rem !important; font-weight:700; color:var(--rust); padding-left:18px; }
 @media (max-width: 1000px){ .hb{ width:100%; } }
 .hb-note{ margin:12px 0 0; padding-top:10px; border-top:1px dashed color-mix(in srgb, var(--ink) 12%, transparent); font-size:0.75rem; font-weight:600; color:var(--rust); }
+
+/* =========================================================================
+   TODAY CARD (manager dashboard hero)
+   ========================================================================= */
+.today{ position:relative; z-index:1; width:380px; max-width:100%; flex-shrink:0; padding:24px 24px 18px; border-radius:28px;
+  background:color-mix(in srgb, var(--surface) 62%, transparent); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+  box-shadow:0 30px 60px -40px rgba(27,36,48,.5), inset 0 0 0 1px color-mix(in srgb, var(--surface) 85%, transparent); }
+.today-head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:6px; }
+.today-head h2{ font-family:var(--serif); font-weight:400; font-size:2rem; margin:0; line-height:1; }
+.today-head span{ font-family:var(--mono); font-size:0.6875rem; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-faint); }
+.today-block{ padding:12px 0 8px; }
+.today-block + .today-block{ border-top:1px dashed color-mix(in srgb, var(--ink) 11%, transparent); }
+.today-k{ font-family:var(--mono); font-size:0.625rem; letter-spacing:.1em; text-transform:uppercase; color:var(--brass); margin-bottom:6px; }
+.today-row{ display:flex; align-items:center; gap:11px; width:100%; border:0; background:none; padding:6px 6px; margin:0 -6px; border-radius:12px; font:inherit; color:inherit; text-align:left; cursor:pointer; transition:background .15s ease; }
+.today-row:hover{ background:color-mix(in srgb, var(--ink) 5%, transparent); }
+.today-ic{ width:32px; height:32px; flex-shrink:0; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.9375rem; background:color-mix(in srgb, var(--rust) 10%, transparent); }
+.today-ic.due{ background:color-mix(in srgb, var(--brass) 14%, transparent); }
+.today-txt{ min-width:0; display:flex; flex-direction:column; }
+.today-txt strong{ font-size:0.8125rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.today-txt small{ font-size:0.7188rem; color:var(--ink-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.today-calm{ margin:2px 0 4px; font-size:0.8125rem; color:var(--ink-soft); }
+.today-more{ margin:4px 0 0; font-size:0.7188rem; color:var(--ink-faint); padding-left:43px; }
+.today-late{ margin:8px 0 0; font-size:0.75rem; font-weight:600; color:var(--rust); }
+@media (max-width: 1000px){ .today{ width:100%; } }
