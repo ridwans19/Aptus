@@ -42,9 +42,22 @@ export default function DashboardClient({ managerName, employees, assignments, u
   const overloaded = employees.filter((e) => weekHours(e.id) > e.capacity);
   const awayToday = employees.filter((e) => e.unavailableDates[today]);
 
-  const teamSegments = employees
-    .map((e) => ({ key: e.id, label: firstName(e.name), hours: weekHours(e.id), color: e.color, over: weekHours(e.id) > e.capacity }))
-    .sort((a, b) => b.hours - a.hours);
+  // Group people by how loaded they are, so the bar stays readable however big the team is.
+  const groups = [
+    { key: 'over', label: 'Over capacity', color: '#C1554B', people: employees.filter((e) => weekHours(e.id) > e.capacity) },
+    { key: 'busy', label: 'Busy (over 85%)', color: '#C98A3E', people: employees.filter((e) => weekHours(e.id) <= e.capacity && weekHours(e.id) > e.capacity * 0.85) },
+    { key: 'room', label: 'Has room', color: '#2F6F63', people: employees.filter((e) => weekHours(e.id) <= e.capacity * 0.85) },
+  ];
+  const teamSegments = groups.map((g) => ({
+    key: g.key,
+    label: `${g.label} · ${g.people.length} ${g.people.length === 1 ? 'person' : 'people'}`,
+    hours: g.people.reduce((s, e) => s + weekHours(e.id), 0),
+    color: g.color,
+    over: g.key === 'over',
+  }));
+  const overNote = overloaded.length
+    ? `Over: ${overloaded.slice(0, 3).map((e) => `${firstName(e.name)} ${weekHours(e.id)}/${e.capacity}h`).join(', ')}${overloaded.length > 3 ? ` +${overloaded.length - 3} more` : ''}`
+    : undefined;
 
   // ---- lists ----
   const byLoad = [...employees].sort((a, b) => weekHours(b.id) / b.capacity - weekHours(a.id) / a.capacity);
@@ -91,7 +104,7 @@ export default function DashboardClient({ managerName, employees, assignments, u
             <Link href="/schedule" className="dw-btn dw-btn-soft">📅 Open schedule</Link>
           </div>
         </div>
-        <HoursBar used={totalUsed} capacity={totalCap} caption="team hours booked this week" segments={teamSegments} maxLegend={6} />
+        <HoursBar used={totalUsed} capacity={totalCap} caption="team hours booked this week" segments={teamSegments} note={overNote} />
       </section>
 
       {/* ================= Numbers ================= */}

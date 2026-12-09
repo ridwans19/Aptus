@@ -686,3 +686,4 @@ table.matrix th{ font-family:var(--mono); font-weight:500; font-size:0.6562rem; 
 .hb-more{ font-size:0.7188rem !important; color:var(--ink-faint); padding-left:18px; }
 .hb-overflow{ font-size:0.75rem !important; font-weight:700; color:var(--rust); padding-left:18px; }
 @media (max-width: 1000px){ .hb{ width:100%; } }
+.hb-note{ margin:12px 0 0; padding-top:10px; border-top:1px dashed color-mix(in srgb, var(--ink) 12%, transparent); font-size:0.75rem; font-weight:600; color:var(--rust); }

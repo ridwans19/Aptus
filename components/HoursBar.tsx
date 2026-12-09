@@ -10,12 +10,14 @@ export default function HoursBar({
   caption,
   segments,
   maxLegend = 5,
+  note,
 }: {
   used: number;
   capacity: number;
   caption: string;
   segments: HoursSegment[];
   maxLegend?: number;
+  note?: string;
 }) {
   const scale = Math.max(capacity, used, 1); // if over capacity, the bar fills and shows the overflow
   const free = Math.max(0, capacity - used);
@@ -62,6 +64,7 @@ export default function HoursBar({
         )}
         {over && <li className="hb-overflow">{used - capacity}h over</li>}
       </ul>
+      {note && <p className="hb-note">{note}</p>}
     </div>
   );
 }
