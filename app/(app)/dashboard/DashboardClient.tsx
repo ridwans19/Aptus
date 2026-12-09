@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, type CSSProperties } from 'react';
 import PersonModal from '@/components/PersonModal';
+import HoursBar from '@/components/HoursBar';
 import { reqSummary, nextAbsence, assignedHoursInWeek } from '@/lib/scheduling';
 import type { Employee, TaskLite as Assignment, UnassignedTaskLite as UnassignedTask } from '@/lib/scheduling';
 import {
@@ -26,44 +27,6 @@ type Props = {
   unassignedTasks: UnassignedTask[];
 };
 
-type Ring = { label: string; value: string; pct: number; color: string };
-
-function Rings({ rings }: { rings: Ring[] }) {
-  const size = 188;
-  const stroke = 13;
-  return (
-    <div className="dw-rings">
-      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
-        {rings.map((r, i) => {
-          const radius = size / 2 - stroke / 2 - i * (stroke + 5);
-          const c = 2 * Math.PI * radius;
-          return (
-            <g key={r.label} transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-              <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.color} strokeOpacity="0.16" strokeWidth={stroke} />
-              <circle
-                cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.color} strokeWidth={stroke} strokeLinecap="round"
-                strokeDasharray={`${Math.max(0.001, Math.min(1, r.pct)) * c} ${c}`}
-                className="dw-ring-arc"
-              />
-            </g>
-          );
-        })}
-      </svg>
-      <ul className="dw-ring-legend">
-        {rings.map((r) => (
-          <li key={r.label}>
-            <i style={{ background: r.color }} />
-            <span>
-              <strong>{r.value}</strong>
-              {r.label}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 export default function DashboardClient({ managerName, employees, assignments, unassignedTasks }: Props) {
   const [search, setSearch] = useState('');
   const [listModal, setListModal] = useState<'team' | 'tasks' | null>(null);
@@ -76,16 +39,12 @@ export default function DashboardClient({ managerName, employees, assignments, u
   // ---- headline numbers ----
   const totalCap = employees.reduce((s, e) => s + e.capacity, 0);
   const totalUsed = employees.reduce((s, e) => s + weekHours(e.id), 0);
-  const utilisation = totalCap ? totalUsed / totalCap : 0;
   const overloaded = employees.filter((e) => weekHours(e.id) > e.capacity);
   const awayToday = employees.filter((e) => e.unavailableDates[today]);
-  const allTasks = assignments.length + unassignedTasks.length;
 
-  const rings: Ring[] = [
-    { label: `team hours booked of ${totalCap}h`, value: `${Math.round(utilisation * 100)}%`, pct: utilisation, color: utilisation > 1 ? '#C1554B' : '#C98A3E' },
-    { label: 'of tasks have an owner', value: `${assignments.length}/${allTasks}`, pct: allTasks ? assignments.length / allTasks : 0, color: '#2F6F63' },
-    { label: 'people in today', value: `${employees.length - awayToday.length}/${employees.length}`, pct: employees.length ? (employees.length - awayToday.length) / employees.length : 0, color: '#3E7C9B' },
-  ];
+  const teamSegments = employees
+    .map((e) => ({ key: e.id, label: firstName(e.name), hours: weekHours(e.id), color: e.color, over: weekHours(e.id) > e.capacity }))
+    .sort((a, b) => b.hours - a.hours);
 
   // ---- lists ----
   const byLoad = [...employees].sort((a, b) => weekHours(b.id) / b.capacity - weekHours(a.id) / a.capacity);
@@ -132,7 +91,7 @@ export default function DashboardClient({ managerName, employees, assignments, u
             <Link href="/schedule" className="dw-btn dw-btn-soft">📅 Open schedule</Link>
           </div>
         </div>
-        <Rings rings={rings} />
+        <HoursBar used={totalUsed} capacity={totalCap} caption="team hours booked this week" segments={teamSegments} maxLegend={6} />
       </section>
 
       {/* ================= Numbers ================= */}

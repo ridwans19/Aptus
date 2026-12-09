@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type CSSProperties } from 'react';
+import HoursBar from '@/components/HoursBar';
 import {
   type MyTask,
   PROGRESS_LABEL,
@@ -31,45 +32,6 @@ type Props = {
   today: string;
 };
 
-type Ring = { label: string; value: string; pct: number; color: string };
-
-// Three concentric rings, in the spirit of Apple's activity rings.
-function Rings({ rings }: { rings: Ring[] }) {
-  const size = 188;
-  const stroke = 13;
-  return (
-    <div className="dw-rings">
-      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
-        {rings.map((r, i) => {
-          const radius = size / 2 - stroke / 2 - i * (stroke + 5);
-          const c = 2 * Math.PI * radius;
-          return (
-            <g key={r.label} transform={`rotate(-90 ${size / 2} ${size / 2})`}>
-              <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.color} strokeOpacity="0.16" strokeWidth={stroke} />
-              <circle
-                cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.color} strokeWidth={stroke} strokeLinecap="round"
-                strokeDasharray={`${Math.max(0.001, Math.min(1, r.pct)) * c} ${c}`}
-                className="dw-ring-arc"
-              />
-            </g>
-          );
-        })}
-      </svg>
-      <ul className="dw-ring-legend">
-        {rings.map((r) => (
-          <li key={r.label}>
-            <i style={{ background: r.color }} />
-            <span>
-              <strong>{r.value}</strong>
-              {r.label}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 // Put overlapping tasks on separate rows ("lanes") of the week timeline.
 function packLanes(items: { start: number; end: number }[]) {
   const ends: number[] = [];
@@ -93,13 +55,10 @@ export default function MyWeekClient({ me, tasks, absences, today }: Props) {
   const hours = tasks.filter((t) => t.startDay && days.includes(t.startDay)).reduce((s, t) => s + t.hours, 0);
   const offDays = days.filter((d) => absenceByDay.has(d)).length;
   const capacity = Math.round(me.capacity * ((5 - offDays) / 5));
-  const avgProgress = weekTasks.length ? weekTasks.reduce((s, t) => s + t.progressPercent, 0) / weekTasks.length : 0;
-
-  const rings: Ring[] = [
-    { label: `booked of ${capacity}h`, value: `${hours}h`, pct: capacity ? hours / capacity : 0, color: hours > capacity ? '#C1554B' : '#C98A3E' },
-    { label: 'of this week’s work done', value: `${Math.round(avgProgress)}%`, pct: avgProgress / 100, color: '#2F6F63' },
-    { label: 'days available', value: `${5 - offDays}/5`, pct: (5 - offDays) / 5, color: '#3E7C9B' },
-  ];
+  const weekSegments = tasks
+    .filter((t) => t.startDay && days.includes(t.startDay))
+    .map((t) => ({ key: t.id, label: t.name, hours: t.hours, color: projectColor(t.projectName) }))
+    .sort((a, b) => b.hours - a.hours);
 
   // ---- timeline layout ----
   const bars = weekTasks
@@ -157,7 +116,12 @@ export default function MyWeekClient({ me, tasks, absences, today }: Props) {
             <Link href="/availability" className="dw-btn dw-btn-soft">🌴 Book time off</Link>
           </div>
         </div>
-        <Rings rings={rings} />
+        <HoursBar
+          used={hours}
+          capacity={capacity}
+          caption={`hours booked ${weekOffset === 0 ? 'this week' : 'that week'}${offDays ? ` · ${offDays} day${offDays === 1 ? '' : 's'} off` : ''}`}
+          segments={weekSegments}
+        />
       </section>
 
       {/* ================= Week timeline ================= */}
