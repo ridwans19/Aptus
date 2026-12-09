@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { allocateTask } from './actions';
 import MiniDial from '@/components/MiniDial';
 import { rankCandidates, type Candidate, type TaskRequirement } from '@/lib/allocation';
+import PageHeader from '@/components/PageHeader';
 
 type Task = {
   id: string;
@@ -60,9 +61,11 @@ export default function AllocateClient({ task, employees, weekHours }: Props) {
         ← Back to {task.projectName ?? 'projects'}
       </Link>
 
+      <PageHeader title="Smart" accent="allocate" sub="Ranked by skill match (65%), availability (25%) and workload balance (10%). Every score is explained." />
+
       <div className="panel" style={{ marginBottom: 20 }}>
         <div className="panel-head" style={{ flexWrap: 'wrap', gap: 8 }}>
-          <h3>Smart allocate</h3>
+          <h3>The task</h3>
           {task.assignedTo && <span className="pill">Currently: {task.assignedTo}</span>}
         </div>
         <div style={{ padding: 18 }}>

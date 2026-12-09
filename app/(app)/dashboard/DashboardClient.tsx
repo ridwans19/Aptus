@@ -1,185 +1,315 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useState, type CSSProperties } from 'react';
 import PersonModal from '@/components/PersonModal';
-import { reqSummary, nextAbsence } from '@/lib/scheduling';
+import { reqSummary, nextAbsence, assignedHoursInWeek } from '@/lib/scheduling';
 import type { Employee, TaskLite as Assignment, UnassignedTaskLite as UnassignedTask } from '@/lib/scheduling';
+import {
+  dowShort,
+  firstName,
+  greeting,
+  isoToDate,
+  monthName,
+  projectColor,
+  reasonIcon,
+  shortMonth,
+  stubLabel,
+  todayIso,
+  workWeek,
+} from '@/lib/employee-view';
 
 type Props = {
+  managerName: string;
   employees: Employee[];
   assignments: Assignment[];
   unassignedTasks: UnassignedTask[];
 };
 
-function hoursFor(empId: string, assignments: Assignment[]) {
-  return assignments.filter((a) => a.empId === empId).reduce((s, a) => s + a.hours, 0);
+type Ring = { label: string; value: string; pct: number; color: string };
+
+function Rings({ rings }: { rings: Ring[] }) {
+  const size = 188;
+  const stroke = 13;
+  return (
+    <div className="dw-rings">
+      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
+        {rings.map((r, i) => {
+          const radius = size / 2 - stroke / 2 - i * (stroke + 5);
+          const c = 2 * Math.PI * radius;
+          return (
+            <g key={r.label} transform={`rotate(-90 ${size / 2} ${size / 2})`}>
+              <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.color} strokeOpacity="0.16" strokeWidth={stroke} />
+              <circle
+                cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={r.color} strokeWidth={stroke} strokeLinecap="round"
+                strokeDasharray={`${Math.max(0.001, Math.min(1, r.pct)) * c} ${c}`}
+                className="dw-ring-arc"
+              />
+            </g>
+          );
+        })}
+      </svg>
+      <ul className="dw-ring-legend">
+        {rings.map((r) => (
+          <li key={r.label}>
+            <i style={{ background: r.color }} />
+            <span>
+              <strong>{r.value}</strong>
+              {r.label}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
-function daysUntil(dateStr: string) {
-  const diff = Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86400000);
-  if (diff < 0) return 'Overdue';
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  return 'In ' + diff + ' days';
-}
-
-export default function DashboardClient({ employees, assignments, unassignedTasks }: Props) {
+export default function DashboardClient({ managerName, employees, assignments, unassignedTasks }: Props) {
   const [search, setSearch] = useState('');
   const [listModal, setListModal] = useState<'team' | 'tasks' | null>(null);
   const [personId, setPersonId] = useState<string | null>(null);
 
+  const today = todayIso();
+  const week = workWeek(today);
+  const weekHours = (id: string) => assignedHoursInWeek(assignments, id, (a) => a.empId, 0);
+
+  // ---- headline numbers ----
   const totalCap = employees.reduce((s, e) => s + e.capacity, 0);
-  const totalUsed = employees.reduce((s, e) => s + hoursFor(e.id, assignments), 0);
-  const overloaded = employees.filter((e) => hoursFor(e.id, assignments) > e.capacity).length;
+  const totalUsed = employees.reduce((s, e) => s + weekHours(e.id), 0);
+  const utilisation = totalCap ? totalUsed / totalCap : 0;
+  const overloaded = employees.filter((e) => weekHours(e.id) > e.capacity);
+  const awayToday = employees.filter((e) => e.unavailableDates[today]);
+  const allTasks = assignments.length + unassignedTasks.length;
 
-  const searchMatches = search
-    ? employees.filter((e) => e.name.toLowerCase().includes(search.toLowerCase()))
-    : [];
+  const rings: Ring[] = [
+    { label: `team hours booked of ${totalCap}h`, value: `${Math.round(utilisation * 100)}%`, pct: utilisation, color: utilisation > 1 ? '#C1554B' : '#C98A3E' },
+    { label: 'of tasks have an owner', value: `${assignments.length}/${allTasks}`, pct: allTasks ? assignments.length / allTasks : 0, color: '#2F6F63' },
+    { label: 'people in today', value: `${employees.length - awayToday.length}/${employees.length}`, pct: employees.length ? (employees.length - awayToday.length) / employees.length : 0, color: '#3E7C9B' },
+  ];
 
-  const upcomingDeadlines = assignments
+  // ---- lists ----
+  const byLoad = [...employees].sort((a, b) => weekHours(b.id) / b.capacity - weekHours(a.id) / a.capacity);
+  const deadlines = assignments
     .filter((a) => a.deadline)
-    .sort((a, b) => ((a.deadline as string) < (b.deadline as string) ? -1 : 1));
+    .sort((a, b) => ((a.deadline as string) < (b.deadline as string) ? -1 : 1))
+    .slice(0, 6);
+  const awayThisWeek = employees
+    .flatMap((e) => week.filter((d) => e.unavailableDates[d]).map((d) => ({ e, d, note: e.unavailableDates[d].note })))
+    .sort((a, b) => (a.d < b.d ? -1 : 1));
+
+  const searchMatches = search ? employees.filter((e) => e.name.toLowerCase().includes(search.toLowerCase())) : [];
+  const t = isoToDate(today);
 
   function openPerson(id: string) {
     setListModal(null);
     setPersonId(id);
   }
 
+  let lede: string;
+  if (employees.length === 0) lede = 'Your team is empty. Invite people on the Team page to get started.';
+  else
+    lede =
+      `${unassignedTasks.length ? `${unassignedTasks.length} task${unassignedTasks.length === 1 ? ' is' : 's are'} waiting for someone` : 'Every task has an owner'}` +
+      `${overloaded.length ? `, and ${overloaded.length} ${overloaded.length === 1 ? 'person is' : 'people are'} over capacity this week.` : ', and nobody is overloaded.'}`;
+
   return (
-    <div>
-      <div className="dash-search-wrap">
-        <input
-          type="text"
-          placeholder="Search a person..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {search && (
-          <div className="dash-search-results open">
-            {searchMatches.length ? (
-              searchMatches.map((e) => (
-                <div key={e.id} className="dash-search-item" onClick={() => { setSearch(''); openPerson(e.id); }}>
-                  <div className="avatar" style={{ background: e.color, width: 26, height: 26, fontSize: '0.6562rem' }}>
-                    {e.init}
-                  </div>
-                  <span>{e.name}</span>
-                </div>
-              ))
-            ) : (
-              <div className="dash-search-empty">No matches</div>
+    <div className="dw">
+      {/* ================= Hero ================= */}
+      <section className="dw-hero">
+        <div className="dw-aura" aria-hidden="true" />
+        <div className="dw-hero-copy">
+          <div className="dw-kicker" suppressHydrationWarning>
+            <span className="dw-kicker-dot" />
+            {dowShort(today)} · {t.getUTCDate()} {monthName(t.getUTCMonth())} · Manager
+          </div>
+          <h1 className="dw-display" suppressHydrationWarning>
+            {greeting(new Date().getHours())},<br />
+            <em>{firstName(managerName)}.</em>
+          </h1>
+          <p className="dw-lede">{lede}</p>
+          <div className="dw-actions">
+            <Link href="/projects" className="dw-btn dw-btn-dark">Allocate work <span>→</span></Link>
+            <Link href="/schedule" className="dw-btn dw-btn-soft">📅 Open schedule</Link>
+          </div>
+        </div>
+        <Rings rings={rings} />
+      </section>
+
+      {/* ================= Numbers ================= */}
+      <section className="dm-numbers">
+        <button onClick={() => setListModal('team')}>
+          <strong>{employees.length}</strong>
+          <span>team members <i>→</i></span>
+        </button>
+        <button onClick={() => setListModal('tasks')}>
+          <strong style={{ color: unassignedTasks.length ? 'var(--brass)' : undefined }}>{unassignedTasks.length}</strong>
+          <span>unassigned tasks <i>→</i></span>
+        </button>
+        <div>
+          <strong style={{ color: overloaded.length ? 'var(--rust)' : 'var(--teal)' }}>{overloaded.length}</strong>
+          <span>{overloaded.length ? 'overloaded this week' : 'overloaded, all good'}</span>
+        </div>
+        <div>
+          <strong>{awayToday.length}</strong>
+          <span>away today</span>
+        </div>
+      </section>
+
+      {/* ================= Workload ================= */}
+      <section className="dw-board">
+        <header className="dw-board-head">
+          <div>
+            <h2 className="dw-h2">Who’s carrying <em className="dm-em">what</em></h2>
+            <div className="dw-sub">Hours booked this week · busiest first · click a person for detail</div>
+          </div>
+          <div className="dm-find">
+            <input type="text" placeholder="Find a person…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Find a person" />
+            {search && (
+              <div className="dm-find-results">
+                {searchMatches.length ? (
+                  searchMatches.map((e) => (
+                    <button key={e.id} onClick={() => { setSearch(''); openPerson(e.id); }}>
+                      <span className="avatar" style={{ background: e.color, width: 26, height: 26, fontSize: '0.6562rem' }}>{e.init}</span>
+                      {e.name}
+                    </button>
+                  ))
+                ) : (
+                  <div className="dm-find-empty">No one by that name</div>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
+        </header>
 
-      <div className="dash-hero">
-        <div className="dash-stat" style={{ cursor: 'pointer' }} onClick={() => setListModal('team')}>
-          <div className="dash-num">{employees.length}</div>
-          <div className="dash-label">Team members</div>
-        </div>
-        <div className="dash-stat" style={{ cursor: 'pointer' }} onClick={() => setListModal('tasks')}>
-          <div className="dash-num">{unassignedTasks.length}</div>
-          <div className="dash-label">Unassigned tasks</div>
-        </div>
-        <div className="dash-stat">
-          <div className="dash-num">{totalCap > 0 ? Math.round((totalUsed / totalCap) * 100) : 0}%</div>
-          <div className="dash-label">Team utilisation</div>
-          <div className="dash-flag" style={{ color: 'var(--teal)' }}>
-            <span className="dot" style={{ background: 'var(--teal)' }} />
-            Healthy
-          </div>
-        </div>
-        <div className="dash-stat">
-          <div className="dash-num">{overloaded}</div>
-          <div className="dash-label">Overloaded this week</div>
-          <div className="dash-flag" style={{ color: overloaded > 0 ? 'var(--rust)' : 'var(--teal)' }}>
-            <span className="dot" style={{ background: overloaded > 0 ? 'var(--rust)' : 'var(--teal)' }} />
-            {overloaded > 0 ? 'Needs review' : 'None'}
-          </div>
-        </div>
-      </div>
-
-      <div className="dash-section">
-        <div className="dash-section-head">
-          <h3>Workload by person</h3>
-          <span className="pill">This week - click a name for detail</span>
-        </div>
-        <div style={{ maxHeight: 320, overflowY: 'auto' }}>
-          {employees.map((e) => {
-            const used = hoursFor(e.id, assignments);
-            const pct = e.capacity > 0 ? Math.min(100, Math.round((used / e.capacity) * 100)) : 0;
-            const over = used > e.capacity;
-            return (
-              <div key={e.id} className="workload-row" style={{ cursor: 'pointer' }} onClick={() => openPerson(e.id)}>
-                <div className="avatar" style={{ background: e.color, width: 28, height: 28, fontSize: '0.6875rem' }}>
-                  {e.init}
-                </div>
-                <div style={{ width: 120, fontSize: '0.7812rem', fontWeight: 600 }}>{e.name}</div>
-                <div className="thread-track">
-                  <div
-                    className="thread-fill"
-                    style={{ width: pct + '%', background: over ? 'var(--rust)' : pct > 85 ? 'var(--brass)' : 'var(--teal)' }}
-                  />
-                </div>
-                <div className="mono" style={{ fontSize: '0.7188rem', color: 'var(--ink-soft)', width: 70, textAlign: 'right' }}>
-                  {used}/{e.capacity}h
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="dash-section">
-        <div className="dash-section-head">
-          <h3>Upcoming deadlines</h3>
-          <span className="pill">{upcomingDeadlines.length} across all projects</span>
-        </div>
-        {upcomingDeadlines.length === 0 && (
-          <div style={{ fontSize: '0.8125rem', color: 'var(--ink-faint)', padding: '12px 0' }}>
-            Nothing on the calendar right now.
+        {employees.length === 0 ? (
+          <p className="dw-quiet">No one on the team yet.</p>
+        ) : (
+          <div className="dm-load">
+            {byLoad.map((e) => {
+              const used = weekHours(e.id);
+              const ratio = e.capacity ? used / e.capacity : 0;
+              const tone = used > e.capacity ? 'over' : ratio > 0.85 ? 'busy' : 'ok';
+              const off = week.filter((d) => e.unavailableDates[d]).length;
+              return (
+                <button key={e.id} className={`dm-person tone-${tone}`} onClick={() => openPerson(e.id)}>
+                  <span className="avatar" style={{ background: e.color, width: 38, height: 38 }}>{e.init}</span>
+                  <span className="dm-person-id">
+                    <strong>{e.name}</strong>
+                    <small>{e.title}{off ? ` · ${off} day${off === 1 ? '' : 's'} off` : ''}</small>
+                  </span>
+                  <span className="dm-track" style={{ '--w': `${Math.min(100, ratio * 100)}%` } as CSSProperties}>
+                    <span className="dm-fill" />
+                  </span>
+                  <span className="dm-hours">
+                    <b>{used}</b>/{e.capacity}h
+                  </span>
+                  <span className="dm-badge">{tone === 'over' ? 'Over' : tone === 'busy' ? 'Busy' : 'Room'}</span>
+                </button>
+              );
+            })}
           </div>
         )}
-        {upcomingDeadlines.map((a) => {
-          const emp = employees.find((e) => e.id === a.empId);
-          return (
-            <div key={a.id} className="workload-row" style={{ cursor: 'pointer' }} onClick={() => openPerson(a.empId)}>
-              <div style={{ width: 160, fontSize: '0.7812rem', fontWeight: 600 }}>{a.name}</div>
-              <div className="mono" style={{ fontSize: '0.6875rem', color: 'var(--ink-faint)', flex: 1 }}>
-                {a.client} - {emp?.name}
-              </div>
-              <div
-                className="mono"
-                style={{ fontSize: '0.7188rem', fontWeight: 600, color: daysUntil(a.deadline as string) === 'Overdue' ? 'var(--rust)' : 'var(--ink-soft)' }}
-              >
-                {daysUntil(a.deadline as string)}
-              </div>
+      </section>
+
+      {/* ================= Deadlines + side column ================= */}
+      <section className="dw-split">
+        <div>
+          <header className="dw-row-head">
+            <h2 className="dw-h2">Due soon</h2>
+            <Link href="/projects" className="dw-more">All projects →</Link>
+          </header>
+          {deadlines.length === 0 ? (
+            <p className="dw-quiet">No deadlines on the calendar. ☕</p>
+          ) : (
+            <div className="dw-tickets">
+              {deadlines.map((a) => {
+                const emp = employees.find((e) => e.id === a.empId);
+                const label = stubLabel(a.deadline, 'NOT_STARTED', today);
+                const tone = (a.deadline as string) < today ? 'overdue' : label === 'due today' || label === 'tomorrow' ? 'soon' : 'ok';
+                return (
+                  <button key={a.id} className="tk dm-tk" style={{ '--pc': projectColor(a.client) } as CSSProperties} onClick={() => openPerson(a.empId)}>
+                    <div className="tk-main">
+                      <span className="tk-project"><i />{a.client ?? 'No project'}</span>
+                      <span className="tk-name">{a.name}</span>
+                      <span className="tk-meta">
+                        {emp ? <><span className="avatar dm-mini" style={{ background: emp.color }}>{emp.init}</span>{emp.name}</> : 'Unassigned'} · {a.hours}h
+                      </span>
+                    </div>
+                    <div className={`tk-stub tone-${tone}`}>
+                      <span className="tk-mon">{shortMonth(a.deadline as string)}</span>
+                      <span className="tk-day">{isoToDate(a.deadline as string).getUTCDate()}</span>
+                      <span className="tk-when">{label}</span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          )}
+        </div>
 
+        <aside className="dm-side">
+          <div>
+            <header className="dw-row-head">
+              <h2 className="dw-h2">Needs an owner</h2>
+            </header>
+            {unassignedTasks.length === 0 ? (
+              <p className="dm-note">Everything is assigned. 🎉</p>
+            ) : (
+              <div className="dm-wait">
+                {unassignedTasks.slice(0, 5).map((u) => (
+                  <Link key={u.id} href={`/projects/allocate/${u.id}`} className="dm-wait-item" style={{ '--pc': projectColor(u.client) } as CSSProperties}>
+                    <span className="dm-wait-text">
+                      <strong>{u.name}</strong>
+                      <small>{u.client ?? 'No project'} · {u.hours}h</small>
+                    </span>
+                    <span className="dm-wait-go">Allocate →</span>
+                  </Link>
+                ))}
+                {unassignedTasks.length > 5 && (
+                  <button className="dw-more dm-more-btn" onClick={() => setListModal('tasks')}>+ {unassignedTasks.length - 5} more</button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <header className="dw-row-head">
+              <h2 className="dw-h2">Away this week</h2>
+            </header>
+            {awayThisWeek.length === 0 ? (
+              <p className="dm-note">Everyone’s in all week.</p>
+            ) : (
+              <div className="dm-away">
+                {awayThisWeek.slice(0, 6).map(({ e, d, note }) => (
+                  <button key={e.id + d} className="dm-away-item" onClick={() => openPerson(e.id)}>
+                    <span className="dm-away-icon">{reasonIcon(note)}</span>
+                    <span>
+                      <strong>{e.name}</strong>
+                      <small>{d === today ? 'Today' : `${dowShort(d)} ${isoToDate(d).getUTCDate()}`} · {note || 'Day off'}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </aside>
+      </section>
+
+      {/* ================= Modals ================= */}
       {listModal === 'team' && (
-        <div className="modal-backdrop" onClick={() => setListModal(null)}>
+        <div className="modal-backdrop blurred" onClick={() => setListModal(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <button className="modal-back" onClick={() => setListModal(null)}>Back / Close</button>
+              <button className="modal-back" onClick={() => setListModal(null)}>← Close</button>
               <h3>Team members</h3>
             </div>
             <div className="modal-body">
               {employees.map((e) => (
-                <div
-                  key={e.id}
-                  className="modal-task-card"
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
-                  onClick={() => openPerson(e.id)}
-                >
-                  <div className="avatar" style={{ background: e.color, width: 34, height: 34 }}>
-                    {e.init}
-                  </div>
+                <div key={e.id} className="modal-task-card" style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }} onClick={() => openPerson(e.id)}>
+                  <div className="avatar" style={{ background: e.color, width: 34, height: 34 }}>{e.init}</div>
                   <div>
                     <div className="modal-task-name">{e.name}</div>
-                    <div className="modal-task-meta">{e.title}</div>
+                    <div className="modal-task-meta" style={{ marginTop: 2 }}>{e.title}</div>
                   </div>
                 </div>
               ))}
@@ -189,38 +319,42 @@ export default function DashboardClient({ employees, assignments, unassignedTask
       )}
 
       {listModal === 'tasks' && (
-        <div className="modal-backdrop" onClick={() => setListModal(null)}>
+        <div className="modal-backdrop blurred" onClick={() => setListModal(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <button className="modal-back" onClick={() => setListModal(null)}>Back / Close</button>
+              <button className="modal-back" onClick={() => setListModal(null)}>← Close</button>
               <h3>Unassigned tasks</h3>
             </div>
             <div className="modal-body">
-              {unassignedTasks.map((t) => (
-                <div key={t.id} className="modal-task-card">
-                  <div className="modal-task-name">{t.name}</div>
-                  <div className="modal-task-meta">Needs {reqSummary(t.requirements)} - {t.hours}h estimated</div>
-                </div>
+              {unassignedTasks.length === 0 && <div className="empty-note" style={{ padding: 0 }}>Every task has an owner.</div>}
+              {unassignedTasks.map((u) => (
+                <Link key={u.id} href={`/projects/allocate/${u.id}`} className="modal-task-card" style={{ display: 'block', textDecoration: 'none' }}>
+                  <div className="modal-task-top">
+                    <div className="modal-task-name">{u.name}</div>
+                    <span className="dw-more">Allocate →</span>
+                  </div>
+                  <div className="modal-task-meta">Needs {reqSummary(u.requirements) || 'no specific skills'} · {u.hours}h estimated</div>
+                </Link>
               ))}
             </div>
           </div>
         </div>
       )}
 
-      {personId && (() => {
-        const emp = employees.find((e) => e.id === personId);
-        if (!emp) return null;
-        const currentTasks = assignments.filter((a) => a.empId === personId);
-        return (
-          <PersonModal
-            emp={emp}
-            weekHoursUsed={hoursFor(personId, assignments)}
-            currentTasks={currentTasks}
-            absence={nextAbsence(emp.unavailableDates)}
-            onClose={() => setPersonId(null)}
-          />
-        );
-      })()}
+      {personId &&
+        (() => {
+          const emp = employees.find((e) => e.id === personId);
+          if (!emp) return null;
+          return (
+            <PersonModal
+              emp={emp}
+              weekHoursUsed={weekHours(personId)}
+              currentTasks={assignments.filter((a) => a.empId === personId)}
+              absence={nextAbsence(emp.unavailableDates)}
+              onClose={() => setPersonId(null)}
+            />
+          );
+        })()}
     </div>
   );
 }

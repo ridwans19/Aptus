@@ -15,6 +15,7 @@ import {
 import type { Employee, TaskLite, UnassignedTaskLite, Requirement } from '@/lib/scheduling';
 import MiniDial from '@/components/MiniDial';
 import { placeTask, setDuration, unassignTask, quickAddTask } from './actions';
+import PageHeader from '@/components/PageHeader';
 
 const LANE_H = 120;
 
@@ -183,7 +184,8 @@ export default function ScheduleClient({ employees, assignments, unassignedTasks
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+      <PageHeader title="Team" accent="schedule" sub="Drag tasks onto people and days. Striped days are booked off.">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <button className="icon-btn" onClick={() => setWeekOffset((o) => o - 1)} aria-label="Previous week" title="Previous week">
           <ChevronLeftIcon />
         </button>
@@ -195,6 +197,7 @@ export default function ScheduleClient({ employees, assignments, unassignedTasks
           <button className="btn btn-ghost btn-sm" onClick={() => setWeekOffset(0)}>Today</button>
         )}
       </div>
+      </PageHeader>
 
       <div className="allocate-layout">
         <div className="panel cal-wrap">

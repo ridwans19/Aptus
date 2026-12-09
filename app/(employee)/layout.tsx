@@ -1,6 +1,5 @@
 import Sidebar from '../../components/Sidebar';
 import { requireEmployee } from '@/lib/auth';
-import './employee.css';
 
 // The employee side: same shell as the manager side, with employee navigation.
 // Managers are sent to /dashboard by requireEmployee().

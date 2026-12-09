@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { setTaskProgress, deleteProject, deleteTask, createProject, addTask, updateTask } from './actions';
+import PageHeader from '@/components/PageHeader';
 
 type Requirement = { skill: string; level: number; mandatory: boolean };
 
@@ -503,10 +504,9 @@ export default function ProjectsClient({ projects, skillsList, initialProjectId 
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-        <h2 style={{ fontFamily: 'Space Grotesk', fontSize: '1.0625rem', margin: 0 }}>Projects</h2>
+      <PageHeader title="Your" accent="projects" sub="Every project, its tasks and who's on them. Open a task to smart-allocate it.">
         <button className="btn btn-primary" onClick={() => setShowAddProject(true)}>+ Add project</button>
-      </div>
+      </PageHeader>
 
       <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 18, alignItems: 'start' }}>
         {/* Project list */}

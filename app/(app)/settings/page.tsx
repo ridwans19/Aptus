@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import PageHeader from '@/components/PageHeader';
 
 type Section = 'general' | 'profile' | 'workhours' | 'notifications';
 
@@ -27,6 +28,8 @@ export default function SettingsPage() {
   const [weeklySummary, setWeeklySummary] = useState(false);
 
   return (
+    <>
+    <PageHeader title="Workspace" accent="settings" sub="Company details, your profile, default working hours and notifications." />
     <div style={{ display: 'flex', gap: 32, alignItems: 'flex-start' }}>
       {/* Settings sub-nav */}
       <div style={{ width: 180, flexShrink: 0 }}>
@@ -135,5 +138,6 @@ export default function SettingsPage() {
         )}
       </div>
     </div>
+    </>
   );
 }

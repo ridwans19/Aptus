@@ -13,6 +13,7 @@ import {
   addSkill,
   removeSkill,
 } from './actions';
+import PageHeader from '@/components/PageHeader';
 
 type Skill = { id: string; name: string };
 
@@ -329,6 +330,7 @@ export default function TeamClient({ employees, assignments, weekHoursUsed, skil
 
   return (
     <div>
+      <PageHeader title="Your" accent="team" sub="Invite people, see who has accepted, and keep the skill catalog Aptus matches on." />
       <div className="panel">
         <div className="panel-head" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div className="seg" role="tablist" aria-label="Team or skills">

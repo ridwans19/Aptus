@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import DashboardClient from './DashboardClient';
 
 export default async function DashboardPage() {
-  await requireManager();
+  const manager = await requireManager();
   const employees = await prisma.employee.findMany({
     include: { skills: { include: { skill: true } } },
   });
@@ -59,6 +59,7 @@ export default async function DashboardPage() {
 
   return (
     <DashboardClient
+      managerName={manager.name}
       employees={shapedEmployees}
       assignments={shapedAssignments}
       unassignedTasks={shapedUnassigned}
