@@ -25,7 +25,7 @@ Built for my BSc Software Engineering dissertation (University of Mauritius).
 
 | Folder | What it is |
 | --- | --- |
-| `app/(app)/` | Manager side: Dashboard, Projects (with Smart Allocate), Schedule, Team (with Skills) |
+| `app/(manager)/` | Manager side: Dashboard, Projects (with Smart Allocate), Schedule, Team (with Skills) |
 | `app/(employee)/` | Employee side: My week, My tasks, Availability, My profile |
 | `lib/allocation.ts` | The scoring algorithm (skill match, availability, workload balance) |
 | `lib/auth.ts` | Role checks: managers and employees can't open each other's pages |
