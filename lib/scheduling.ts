@@ -1,7 +1,6 @@
-// Shared, data-agnostic helpers used by Dashboard, Team, Skills, and Schedule.
-// These replace the equivalents in lib/mock-data.ts, which closed over hardcoded
-// sample arrays. Every function here takes its data as a parameter instead, so it
-// works the same whether the caller fetched from Prisma or from a test fixture.
+// Shared, data-agnostic helpers used by Dashboard, Team and Schedule.
+// Every function here takes its data as a parameter, so it works the same
+// whether the caller fetched it from Prisma or from a test fixture.
 
 export type Requirement = { skill: string; level: number };
 
@@ -53,16 +52,6 @@ function mondayOf(d: Date) {
 export function weekDates(offset: number): Date[] {
   const start = new Date(mondayOf(new Date()).getTime() + offset * 7 * MS_DAY);
   return [0, 1, 2, 3, 4].map((i) => new Date(start.getTime() + i * MS_DAY));
-}
-
-// Monday 00:00:00 - Friday 23:59:59 for a given week offset from the current week.
-// Use this when querying the database for "this week's" assigned tasks.
-export function weekRange(offset = 0): { start: Date; end: Date } {
-  const dates = weekDates(offset);
-  const start = dates[0];
-  const end = new Date(dates[4]);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
 }
 
 export function toIso(d: Date) {

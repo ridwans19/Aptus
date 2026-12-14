@@ -64,19 +64,6 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
     </svg>
   ),
-  matrix: (
-    <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
-      <circle cx="6" cy="6" r="1.4" /><circle cx="12" cy="6" r="1.4" /><circle cx="18" cy="6" r="1.4" />
-      <circle cx="6" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18" cy="12" r="1.4" opacity=".35" />
-      <circle cx="6" cy="18" r="1.4" /><circle cx="12" cy="18" r="1.4" opacity=".35" /><circle cx="18" cy="18" r="1.4" opacity=".35" />
-    </svg>
-  ),
-  sparkle: (
-    <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
-      <path d="M12 2l1.8 5.6L19 9l-5.2 1.6L12 16l-1.8-5.4L5 9l5.2-1.4L12 2z" />
-      <path d="M19 13l.7 2.1L22 16l-2.3.9L19 19l-.7-2.1L16 16l2.3-.9L19 13z" opacity=".55" />
-    </svg>
-  ),
 };
 
 export default function Sidebar({
